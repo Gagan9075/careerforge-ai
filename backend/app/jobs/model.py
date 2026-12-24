@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String, Text
+from sqlalchemy import Boolean, DateTime, Index, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -11,6 +11,17 @@ from app.models.base import BaseModel
 class Job(BaseModel):
     __tablename__ = "jobs"
 
+    __table_args__ = (
+        Index(
+            "uq_jobs_adzuna_external_id",
+            "external_id",
+            unique=True,
+            postgresql_where=text(
+                "lower(source) = 'adzuna' "
+                "AND external_id IS NOT NULL"
+            ),
+        ),
+    )
     title: Mapped[str] = mapped_column(
         String(200),
         nullable=False,
