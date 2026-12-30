@@ -171,7 +171,7 @@ export default function SavedJobsPage() {
 
       {savedJobsQuery.isPending ? (
 
-        <div className="flex min-h-[300px] items-center justify-center">
+        <div className="flex min-h-75 items-center justify-center">
 
           <LoaderCircle
             size={36}

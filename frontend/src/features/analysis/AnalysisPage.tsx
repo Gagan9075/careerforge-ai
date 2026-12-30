@@ -43,6 +43,8 @@ import {
   getScoreLabel,
 } from './ats-scoring'
 
+import api from '../../api/client'
+
 
 function InsightCard({
   title,
@@ -316,7 +318,7 @@ function ATSResults({
 }
 
 
-export default function AnalysisPage({
+function PersonalAnalysisPage({
   mode,
 }: {
   mode: AnalysisMode
@@ -676,5 +678,272 @@ export default function AnalysisPage({
       )}
 
     </div>
+  )
+}
+
+function CloudDemoPage() {
+  const demoMutation = useMutation({
+
+    mutationFn: async (): Promise<AIAnalysis> => {
+      const response = await api.post<AIAnalysis>(
+        '/ai/demo-analysis',
+      )
+
+      return response.data
+    },
+
+    retry: false,
+
+    onSuccess: () => {
+      toast.success('Demo analysis completed')
+    },
+
+    onError: (error) => {
+      toast.error(getApiError(error))
+    },
+  })
+
+  return (
+    <div className="mx-auto max-w-400 space-y-6">
+
+      {/* Page header */}
+
+      <div className="flex flex-wrap items-center justify-between gap-4">
+
+        <div>
+          <h1 className="text-3xl font-bold">
+            AI Resume Analyzer
+          </h1>
+
+          <p className="mt-2 text-zinc-400">
+            Explore intelligent resume feedback using
+            a fictional sample resume.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={demoMutation.isPending}
+          onClick={() => demoMutation.mutate()}
+          className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 text-sm font-semibold transition hover:bg-indigo-500 disabled:opacity-50"
+        >
+          {demoMutation.isPending ? (
+            <LoaderCircle
+              size={18}
+              className="animate-spin"
+            />
+          ) : demoMutation.data ? (
+            <RefreshCw size={18} />
+          ) : (
+            <Sparkles size={18} />
+          )}
+
+          {demoMutation.isPending
+            ? 'Generating analysis...'
+            : demoMutation.data
+              ? 'Regenerate demo'
+              : 'Try Cloud AI Demo'}
+        </button>
+
+      </div>
+
+      {/* Privacy information */}
+
+      <section className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-5">
+
+        <div className="flex items-start gap-3">
+
+          <BrainCircuit
+            size={24}
+            className="mt-1 shrink-0 text-indigo-400"
+          />
+
+          <div>
+            <h2 className="font-semibold">
+              Cloud demonstration mode
+            </h2>
+
+            <p className="mt-2 text-sm leading-relaxed text-zinc-400">
+              This demonstration uses a fictional resume.
+              Your personal resume is not sent to the
+              cloud AI provider, and demo results are not
+              saved to your personal analysis.
+            </p>
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* Sample resume */}
+
+      <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
+
+        <div className="mb-5 flex items-center gap-3">
+
+          <div className="rounded-xl bg-indigo-500/10 p-3 text-indigo-400">
+            <FileText size={24} />
+          </div>
+
+          <div>
+            <h2 className="font-semibold">
+              Fictional sample resume
+            </h2>
+
+            <p className="text-sm text-zinc-500">
+              Computer Science graduate
+            </p>
+          </div>
+
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-2">
+
+          <div>
+            <p className="mb-2 text-sm text-zinc-400">
+              Technical skills
+            </p>
+
+            <p>Python, Java, SQL, Git</p>
+          </div>
+
+          <div>
+            <p className="mb-2 text-sm text-zinc-400">
+              Experience
+            </p>
+
+            <p>Academic projects</p>
+          </div>
+
+          <div>
+            <p className="mb-2 text-sm text-zinc-400">
+              Projects
+            </p>
+
+            <p>Student Management System</p>
+            <p>Weather Dashboard</p>
+          </div>
+
+        </div>
+
+      </section>
+
+      {/* Loading state */}
+
+      {demoMutation.isPending && (
+        <section className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-12 text-center">
+
+          <LoaderCircle
+            size={36}
+            className="mx-auto mb-4 animate-spin text-indigo-400"
+          />
+
+          <h2 className="text-lg font-semibold">
+            Analyzing sample resume
+          </h2>
+
+          <p className="mt-3 text-sm text-zinc-400">
+            Please wait while the AI generates feedback.
+          </p>
+
+        </section>
+      )}
+
+      {/* Error state */}
+
+      {demoMutation.isError && (
+        <section className="rounded-2xl border border-red-500/20 bg-red-500/5 p-6">
+
+          <AlertCircle className="mb-3 text-red-400" />
+
+          <h2 className="font-semibold">
+            Unable to generate demo analysis
+          </h2>
+
+          <p className="mt-2 text-sm text-zinc-400">
+            {getApiError(demoMutation.error)}
+          </p>
+
+        </section>
+      )}
+
+      {/* Empty state */}
+
+      {!demoMutation.isPending &&
+        !demoMutation.data &&
+        !demoMutation.isError && (
+
+          <section className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-14 text-center">
+
+            <BrainCircuit
+              size={55}
+              className="mx-auto mb-5 text-indigo-400"
+            />
+
+            <h2 className="text-2xl font-bold">
+              Ready to explore AI analysis?
+            </h2>
+
+            <p className="mx-auto mt-3 max-w-md text-zinc-400">
+              Generate career recommendations, strengths,
+              skill suggestions and project feedback for
+              the sample resume.
+            </p>
+
+            <button
+              type="button"
+              onClick={() => demoMutation.mutate()}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 font-medium transition hover:bg-indigo-500"
+            >
+              <Sparkles size={18} />
+              Start demo analysis
+            </button>
+
+          </section>
+        )}
+
+      {/* Demo results */}
+
+      {!demoMutation.isPending &&
+        demoMutation.data && (
+
+          <section className="space-y-5">
+
+            <h2 className="text-xl font-semibold">
+              Sample Resume — AI Results
+            </h2>
+
+            <AIResults data={demoMutation.data} />
+
+          </section>
+        )}
+
+    </div>
+  )
+}
+
+export default function AnalysisPage({
+  mode,
+}: {
+  mode: AnalysisMode
+}) {
+  const userId = useAuthStore(
+    (state) => state.user?.id,
+  )
+
+  const cloudDemoMode =
+    import.meta.env.VITE_AI_DEMO_MODE === 'true'
+
+  if (mode === 'ai' && cloudDemoMode) {
+    return (
+      <CloudDemoPage key={userId} />
+    )
+  }
+
+  return (
+    <PersonalAnalysisPage
+      key={`${mode}-${userId}`}
+      mode={mode}
+    />
   )
 }

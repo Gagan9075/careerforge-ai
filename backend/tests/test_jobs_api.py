@@ -172,7 +172,7 @@ def test_get_job_returns_404_when_missing(mock_get_job, client):
     assert response.status_code == 404
     assert response.json()["detail"] == "Job not found"
 
-
+@pytest.mark.usefixtures("admin_role")
 @patch("app.jobs.router.job_service.create_job")
 def test_create_job_success(mock_create_job, client):
     job = make_job()
@@ -189,7 +189,7 @@ def test_create_job_success(mock_create_job, client):
 
     mock_create_job.assert_called_once()
 
-
+@pytest.mark.usefixtures("admin_role")
 def test_create_job_rejects_missing_required_field(client):
     payload = valid_job_payload()
     payload.pop("title")
@@ -199,6 +199,7 @@ def test_create_job_rejects_missing_required_field(client):
     assert response.status_code == 422
 
 
+@pytest.mark.usefixtures("admin_role")
 def test_create_job_rejects_empty_title(client):
     response = client.post(
         "/api/jobs/",
@@ -207,7 +208,7 @@ def test_create_job_rejects_empty_title(client):
 
     assert response.status_code == 422
 
-
+@pytest.mark.usefixtures("admin_role")
 @patch("app.jobs.router.job_service.deactivate_job")
 def test_deactivate_job_success(mock_deactivate_job, client):
     job = make_job(is_active=False)
@@ -221,7 +222,7 @@ def test_deactivate_job_success(mock_deactivate_job, client):
 
     mock_deactivate_job.assert_called_once()
 
-
+@pytest.mark.usefixtures("admin_role")
 @patch("app.jobs.router.job_service.deactivate_job")
 def test_deactivate_job_returns_404_when_missing(
     mock_deactivate_job,
@@ -438,3 +439,47 @@ def test_match_job_returns_404_when_job_missing(
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Job not found."
+
+
+@pytest.fixture
+def admin_role(client, monkeypatch):
+
+    def override_admin_user():
+        return SimpleNamespace(
+            id=uuid4(),
+            full_name="Test Administrator",
+            email="admin@example.com",
+            role="admin",
+            is_active=True,
+            token_version=0,
+        )
+
+    monkeypatch.setitem(
+        client.app.dependency_overrides,
+        get_current_user,
+        override_admin_user,
+    )
+
+
+@patch("app.jobs.router.job_service.create_job")
+def test_student_cannot_create_job(mock_create_job, client):
+    response = client.post(
+        "/api/jobs/",
+        json=valid_job_payload(),
+    )
+
+    assert response.status_code == 403
+    mock_create_job.assert_not_called()
+
+
+@patch("app.jobs.router.job_service.deactivate_job")
+def test_student_cannot_deactivate_job(
+    mock_deactivate_job,
+    client,
+):
+    response = client.delete(
+        f"/api/jobs/{uuid4()}"
+    )
+
+    assert response.status_code == 403
+    mock_deactivate_job.assert_not_called()

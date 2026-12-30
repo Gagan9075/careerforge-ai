@@ -9,6 +9,7 @@ from app.ai.schemas import ResumeAnalysisResponse
 from app.models.user import User
 from app.resume.model import Resume
 from app.ai.model import ResumeAnalysis
+from app.ai.gemini_provider import GeminiProvider
 
 
 logger = logging.getLogger(__name__)
@@ -28,6 +29,16 @@ class AIService:
         resume: Resume,
         user: User,
     ) -> ResumeAnalysisResponse:
+
+        if isinstance(self.provider, GeminiProvider):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Personal resume analysis is unavailable "
+                    "with the free cloud AI provider. "
+                    "Please use the cloud demo or local Ollama."
+                ),
+            )
 
         prompt = f"""
 You are a professional resume and career advisor.

@@ -23,9 +23,12 @@ def process_notifications():
                 f"Found {due_count} notification(s) awaiting delivery."
             )
 
-    except Exception as exc:
+    except Exception:
         db.rollback()
-        print(f"[Notification Scheduler] Error: {exc}")
+        print(
+            "[Notification Scheduler] "
+            "Notification processing failed."
+        )
 
     finally:
         db.close()

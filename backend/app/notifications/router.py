@@ -11,6 +11,7 @@ from app.notifications.schemas import (
     NotificationResponse,
 )
 from app.notifications.service import NotificationService
+from app.jobs.application_model import Application
 
 
 router = APIRouter(
@@ -31,11 +32,34 @@ def create_notification(
 ):
     service = NotificationService()
 
-    application_id = (
-        uuid.UUID(data.application_id)
-        if data.application_id
-        else None
-    )
+    application_id = None
+
+    if data.application_id:
+        try:
+            application_id = uuid.UUID(
+                str(data.application_id)
+            )
+
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invalid application ID",
+            )
+
+        application = (
+            db.query(Application)
+            .filter(
+                Application.id == application_id,
+                Application.user_id == current_user.id,
+            )
+            .first()
+        )
+
+        if not application:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Application not found",
+            )
 
     notification = service.create_notification(
         db=db,

@@ -21,6 +21,8 @@ from app.notifications.router import router as notification_router
 from contextlib import asynccontextmanager
 
 from app.notifications.scheduler import start_scheduler, stop_scheduler
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 
 @asynccontextmanager
@@ -36,6 +38,27 @@ app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        settings.frontend_url.rstrip("/"),
+    ],
+    allow_credentials=False,
+    allow_methods=[
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS",
+    ],
+    allow_headers=[
+        "Authorization",
+        "Content-Type",
+        "Accept",
+    ],
 )
 
 
@@ -74,11 +97,14 @@ def health():
 
         return {
             "status": "healthy",
-            "database": "connected"
+            "database": "connected",
         }
 
-    except Exception as e:
-        return {
-            "status": "unhealthy",
-            "database": str(e)
-        }
+    except Exception:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "database": "unavailable",
+            },
+        )
