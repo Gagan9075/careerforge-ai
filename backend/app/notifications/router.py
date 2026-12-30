@@ -123,6 +123,11 @@ def mark_notification_as_read(
 
     return {
         "id": str(notification.id),
+        "application_id": (
+            str(notification.application_id)
+            if notification.application_id
+            else None
+        ),
         "title": notification.title,
         "message": notification.message,
         "notification_type": notification.notification_type,

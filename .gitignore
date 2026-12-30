@@ -39,3 +39,20 @@ uploads/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Backup files
+*.bak
+*.backup
+*.dump
+
+# Local database maintenance files
+/backend/migration_preview.sql
+/backend/check_duplicate_references.py
+/backend/check_job_duplicates.py
+/backend/cleanup_adzuna_duplicates.sql
+/backend/inspect_adzuna_duplicate_ids.py
+/backend/inspect_adzuna_urls.py
+/backend/inspect_job_constraints.py
+
+# Allow safe environment templates
+!.env.example

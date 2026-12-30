@@ -41,6 +41,8 @@ def make_user(
         email=email,
         role="user",
         is_active=is_active,
+
+        token_version=0,
     )
 
 
@@ -146,7 +148,8 @@ def test_login_success(
 
     mock_authenticate_user.assert_called_once()
     mock_create_access_token.assert_called_once_with(
-        {"sub": str(user.id)}
+        {"sub": str(user.id),
+         "token_version": user.token_version,}
     )
 
 
@@ -242,7 +245,7 @@ def test_me_rejects_token_without_sub(app, client):
         )
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Invalid authentication token"
+    assert response.json()["detail"] == "Invalid or expired token"
 
 
 def test_me_rejects_nonexistent_user(app, client):

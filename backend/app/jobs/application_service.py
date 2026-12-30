@@ -1,3 +1,4 @@
+from email.mime import application
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -131,6 +132,7 @@ class ApplicationService:
         follow_up_at=None,
         interview_at=None,
         interview_at_provided: bool = False,
+        follow_up_at_provided: bool = False,
     ):
         application = (
             db.query(Application)
@@ -153,6 +155,9 @@ class ApplicationService:
                 application.notes = notes
 
             if follow_up_at is not None:
+                application.follow_up_at = follow_up_at
+
+            if follow_up_at_provided or follow_up_at is not None:
                 application.follow_up_at = follow_up_at
 
             # Process interview scheduling when the field is provided.
@@ -260,8 +265,23 @@ class ApplicationService:
         if not application:
             raise ValueError("Application not found")
 
-        db.delete(application)
-        db.commit()
+        try:
+            # Remove unsent interview reminders.
+            db.query(NotificationServiceNotification).filter(
+                NotificationServiceNotification.application_id
+                == application_id,
+                NotificationServiceNotification.user_id
+                == user_id,
+                NotificationServiceNotification.notification_type
+                == "interview_reminder",
+                NotificationServiceNotification.is_sent.is_(False),
+            ).delete(synchronize_session=False)
 
-        return True
-    
+            db.delete(application)
+            db.commit()
+
+            return True
+
+        except Exception:
+            db.rollback()
+            raise

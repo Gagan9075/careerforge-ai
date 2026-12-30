@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from jose import JWTError, jwt
@@ -23,20 +25,21 @@ def get_current_user(
             token,
             settings.secret_key,
             algorithms=[settings.algorithm],
+            options={"require_exp": True},
         )
 
-        user_id = payload.get("sub")
+        user_id = UUID(payload["sub"])
 
-        if user_id is None:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid authentication token",
-            )
+        token_version = payload.get("token_version", 0)
 
-    except JWTError:
+        if type(token_version) is not int or token_version < 0:
+            raise ValueError("Invalid token version")
+
+    except (JWTError, ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     user = db.get(User, user_id)
@@ -51,6 +54,13 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="User account is inactive",
+        )
+
+    if user.token_version != token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     return user

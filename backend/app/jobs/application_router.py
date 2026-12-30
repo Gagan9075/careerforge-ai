@@ -139,6 +139,9 @@ def update_application(
             interview_at_provided=(
                 "interview_at" in data.model_fields_set
             ),
+            follow_up_at_provided=(
+                "follow_up_at" in data.model_fields_set
+            ),
         )
 
         return service.get_application(

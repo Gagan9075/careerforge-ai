@@ -26,13 +26,19 @@ class DashboardService:
         if resume:
             ats_analysis = (
                 db.query(ATSAnalysis)
-                .filter(ATSAnalysis.resume_id == resume.id)
+                .filter(
+                    ATSAnalysis.resume_id == resume.id,
+                    ATSAnalysis.updated_at >= resume.updated_at,
+                )
                 .first()
             )
 
             ai_analysis = (
                 db.query(ResumeAnalysis)
-                .filter(ResumeAnalysis.resume_id == resume.id)
+                .filter(
+                    ResumeAnalysis.resume_id == resume.id,
+                    ResumeAnalysis.updated_at >= resume.updated_at,
+                )
                 .first()
             )
 

@@ -1,34 +1,68 @@
+import logging
+
 from pathlib import Path
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    UploadFile,
+)
+
 from sqlalchemy.orm import Session
 
 from app.auth.dependencies import get_current_user
 from app.core.database import get_db
 from app.models.user import User
+
 from app.resume.extractor import extract_resume_text
 from app.resume.model import Resume
 from app.resume.parser import parse_resume_text
+from app.resume.schemas import ResumeUploadResponse
 
 
-router = APIRouter(prefix="/api/resume", tags=["Resume Upload"])
+logger = logging.getLogger(__name__)
+
+
+router = APIRouter(
+    prefix="/api/resume",
+    tags=["Resume Upload"],
+)
+
 
 UPLOAD_DIR = Path("uploads/resumes")
-UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+UPLOAD_DIR.mkdir(
+    parents=True,
+    exist_ok=True,
+)
+
+
+ALLOWED_EXTENSIONS = {
+    ".pdf",
+    ".docx",
+}
+
 MAX_FILE_SIZE = 5 * 1024 * 1024
 
 
-@router.post("/upload")
-async def upload_resume(
+@router.post(
+    "/upload",
+    response_model=ResumeUploadResponse,
+)
+def upload_resume(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+
+    extension = Path(
+        file.filename or ""
+    ).suffix.lower()
+
     # 1. Validate file extension
-    extension = Path(file.filename or "").suffix.lower()
 
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(
@@ -36,8 +70,17 @@ async def upload_resume(
             detail="Only PDF and DOCX files are supported",
         )
 
-    # 2. Read and validate file size
-    file_content = await file.read()
+    # 2. Validate file size
+
+    file_content = file.file.read(
+        MAX_FILE_SIZE + 1
+    )
+
+    if not file_content:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is empty",
+        )
 
     if len(file_content) > MAX_FILE_SIZE:
         raise HTTPException(
@@ -45,96 +88,237 @@ async def upload_resume(
             detail="File size must be 5 MB or less",
         )
 
-    # 3. Generate unique filename
-    filename = f"{current_user.id}_{uuid4()}{extension}"
+    # 3. Basic file signature validation
+
+    if (
+        extension == ".pdf"
+        and not file_content.startswith(b"%PDF-")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid PDF document",
+        )
+
+    if (
+        extension == ".docx"
+        and not file_content.startswith(b"PK")
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid DOCX document",
+        )
+
+    # 4. Generate a temporary filename
+
+    filename = (
+        f"{current_user.id}_{uuid4()}{extension}"
+    )
 
     file_path = UPLOAD_DIR / filename
 
-    # 4. Save uploaded file
-    file_path.write_bytes(file_content)
-
-    # 5. Extract text from the uploaded resume
     try:
-        extracted_text = extract_resume_text(file_path)
-    except Exception as exc:
-        file_path.unlink(missing_ok=True)
 
-        raise HTTPException(
-            status_code=400,
-            detail=f"Could not extract resume text: {str(exc)}",
+        # 5. Save temporary document
+
+        file_path.write_bytes(file_content)
+
+        # 6. Extract resume text
+
+        try:
+
+            extracted_text = extract_resume_text(
+                file_path
+            )
+
+        except Exception:
+
+            logger.warning(
+                "Resume document extraction failed."
+            )
+
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Unable to read this document. "
+                    "Please upload a valid PDF or DOCX file."
+                ),
+            )
+
+        # 7. Prevent empty resume replacement
+
+        if not extracted_text.strip():
+
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "No readable text was found. "
+                    "Scanned or image-only documents "
+                    "are not currently supported."
+                ),
+            )
+
+        # 8. Parse resume
+
+        parsed_resume = parse_resume_text(
+            extracted_text
         )
 
-    # 6. Parse resume sections
-    parsed_resume = parse_resume_text(extracted_text)
+        parsed_sections = {
+            section: bool(
+                parsed_resume.get(section, "").strip()
+            )
+            for section in (
+                "summary",
+                "skills",
+                "experience",
+                "education",
+                "projects",
+                "certifications",
+            )
+        }
 
-    # 7. Check whether the user already has a resume
-    existing_resume = (
-        db.query(Resume)
-        .filter(Resume.user_id == current_user.id)
-        .first()
-    )
+        if not any(parsed_sections.values()):
 
-    if existing_resume:
-        # Update existing resume
-        existing_resume.title = (
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "No supported resume sections were found. "
+                    "Use standard headings such as Skills, "
+                    "Education, Experience or Projects."
+                ),
+            )
+
+        # 9. Generate resume title
+
+        title = (
             parsed_resume["header"].splitlines()[0]
             if parsed_resume["header"]
             else "Uploaded Resume"
         )
 
-        existing_resume.name = parsed_resume["name"]
-        existing_resume.email = parsed_resume["email"]
-        existing_resume.phone = parsed_resume["phone"]
-        existing_resume.location = parsed_resume["location"]
+        title = title.strip()[:150]
 
-        existing_resume.summary = parsed_resume["summary"]
-        existing_resume.skills = parsed_resume["skills"]
-        existing_resume.experience = parsed_resume["experience"]
-        existing_resume.education = parsed_resume["education"]
-        existing_resume.projects = parsed_resume["projects"]
-        existing_resume.certifications = parsed_resume["certifications"]
+        if len(title) < 2:
+            title = "Uploaded Resume"
 
-        resume = existing_resume
+        # 10. Prepare validated database fields
 
-    else:
-        # Create new resume
-        resume = Resume(
-            user_id=current_user.id,
-            title=(
-                parsed_resume["header"].splitlines()[0]
-                if parsed_resume["header"]
-                else "Uploaded Resume"
+        def limit_text(value, max_length):
+
+            if not value:
+                return None
+
+            return value.strip()[:max_length] or None
+
+        resume_data = {
+            "title": title,
+
+            "name": limit_text(
+                parsed_resume["name"], 150
             ),
-            name=parsed_resume["name"],
-            email=parsed_resume["email"],
-            phone=parsed_resume["phone"],
-            location=parsed_resume["location"],
-            summary=parsed_resume["summary"],
-            skills=parsed_resume["skills"],
-            experience=parsed_resume["experience"],
-            education=parsed_resume["education"],
-            projects=parsed_resume["projects"],
-            certifications=parsed_resume["certifications"],
+
+            "email": limit_text(
+                parsed_resume["email"], 255
+            ),
+
+            "phone": limit_text(
+                parsed_resume["phone"], 30
+            ),
+
+            "location": limit_text(
+                parsed_resume["location"], 150
+            ),
+
+            "summary": parsed_resume["summary"] or None,
+            "skills": parsed_resume["skills"] or None,
+            "experience": parsed_resume["experience"] or None,
+            "education": parsed_resume["education"] or None,
+            "projects": parsed_resume["projects"] or None,
+
+            "certifications":
+                parsed_resume["certifications"] or None,
+        }
+
+        # 11. Find existing resume
+
+        existing_resume = (
+            db.query(Resume)
+            .filter(
+                Resume.user_id == current_user.id
+            )
+            .first()
         )
 
-        db.add(resume)
+        if existing_resume:
 
-    # 8. Save changes
-    db.commit()
-    db.refresh(resume)
+            for field, value in resume_data.items():
 
-    return {
-        "message": "Resume uploaded and parsed successfully",
-        "resume_id": str(resume.id),
-        "filename": filename,
-        "original_filename": file.filename,
-        "user_id": str(current_user.id),
-        "parsed_sections": {
-            "summary": bool(parsed_resume["summary"]),
-            "skills": bool(parsed_resume["skills"]),
-            "experience": bool(parsed_resume["experience"]),
-            "education": bool(parsed_resume["education"]),
-            "projects": bool(parsed_resume["projects"]),
-            "certifications": bool(parsed_resume["certifications"]),
-        },
-    }
+                setattr(
+                    existing_resume,
+                    field,
+                    value,
+                )
+
+            resume = existing_resume
+
+        else:
+
+            resume = Resume(
+                user_id=current_user.id,
+                **resume_data,
+            )
+
+            db.add(resume)
+
+        # 12. Save parsed resume
+
+        db.commit()
+        db.refresh(resume)
+
+        return {
+            "message":
+                "Resume uploaded and parsed successfully",
+
+            "resume_id": str(resume.id),
+
+            "filename": filename,
+
+            "original_filename": file.filename,
+
+            "user_id": str(current_user.id),
+
+            "parsed_sections": parsed_sections,
+        }
+
+    except HTTPException:
+
+        db.rollback()
+
+        raise
+
+    except Exception:
+
+        db.rollback()
+
+        logger.exception(
+            "Resume processing failed."
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to process resume. Please try again.",
+        )
+
+    finally:
+
+        # 13. Remove temporary document
+
+        try:
+
+            file_path.unlink(missing_ok=True)
+
+        except OSError:
+
+            logger.warning(
+                "Unable to remove temporary resume document."
+            )

@@ -1,11 +1,11 @@
 from app.ai.ollama_provider import OllamaProvider
 from app.ai.provider import AIProvider, MockAIProvider
+from app.core.config import settings
 
 
 def get_ai_provider() -> AIProvider:
-    from app.core.config import settings
 
-    provider = settings.ai_provider.lower()
+    provider = settings.ai_provider.strip().lower()
 
     if provider == "mock":
         return MockAIProvider()
@@ -13,6 +13,11 @@ def get_ai_provider() -> AIProvider:
     if provider == "ollama":
         return OllamaProvider()
 
+    if provider == "gemini":
+        from app.ai.gemini_provider import GeminiProvider
+
+        return GeminiProvider()
+
     raise ValueError(
-        f"Unsupported AI provider: {settings.ai_provider}"
+        f"Unsupported AI provider: {provider}"
     )

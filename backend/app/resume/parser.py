@@ -1,38 +1,54 @@
 import re
 
 
-SECTION_NAMES = [
-    "professional summary",
-    "summary",
-    "objective",
-    "skills",
-    "technical skills",
-    "experience",
-    "work experience",
-    "professional experience",
-    "education",
-    "projects",
-    "certifications",
-]
+SECTION_ALIASES = {
+    "professional summary": "summary",
+    "career summary": "summary",
+    "profile summary": "summary",
+    "summary": "summary",
+    "objective": "summary",
+    "career objective": "summary",
+    "about me": "summary",
+
+    "skills": "skills",
+    "technical skills": "skills",
+    "core competencies": "skills",
+    "technical competencies": "skills",
+    "programming skills": "skills",
+    "technologies": "skills",
+
+    "experience": "experience",
+    "work experience": "experience",
+    "professional experience": "experience",
+    "employment history": "experience",
+    "internship": "experience",
+    "internships": "experience",
+    "internship experience": "experience",
+
+    "education": "education",
+    "academic background": "education",
+    "educational qualifications": "education",
+    "academic qualifications": "education",
+
+    "projects": "projects",
+    "academic projects": "projects",
+    "personal projects": "projects",
+    "technical projects": "projects",
+    "project experience": "projects",
+
+    "certifications": "certifications",
+    "certificates": "certifications",
+    "licenses and certifications": "certifications",
+    "professional certifications": "certifications",
+}
+
+SECTION_NAMES = list(SECTION_ALIASES)
 
 
 def normalize_section_name(section_name: str) -> str:
-    name = section_name.lower().strip()
+    name = section_name.lower().strip().rstrip(":").strip()
 
-    if name in {"professional summary", "summary", "objective"}:
-        return "summary"
-
-    if name in {
-        "experience",
-        "work experience",
-        "professional experience",
-    }:
-        return "experience"
-
-    if name in {"skills", "technical skills"}:
-        return "skills"
-
-    return name
+    return SECTION_ALIASES.get(name, name)
 
 
 def extract_email(text: str) -> str | None:
@@ -45,48 +61,82 @@ def extract_email(text: str) -> str | None:
 
 
 def extract_phone(text: str) -> str | None:
-    match = re.search(
-        r"(?:\+?\d[\d\s().-]{8,}\d)",
+    matches = re.finditer(
+        r"(?:\+?\d[\d \t().-]{8,}\d)",
         text,
     )
 
-    if not match:
-        return None
+    for match in matches:
+        phone = match.group(0).strip()
 
-    phone = match.group(0).strip()
+        digits = re.sub(r"\D", "", phone)
 
-    # Avoid treating very long numbers as phone numbers.
-    digits = re.sub(r"\D", "", phone)
-
-    if 10 <= len(digits) <= 15:
-        return phone
+        if 10 <= len(digits) <= 15:
+            return phone
 
     return None
 
 
 def extract_contact_information(header: str) -> dict:
-    lines = [line.strip() for line in header.splitlines() if line.strip()]
+    lines = [
+        line.strip()
+        for line in header.splitlines()
+        if line.strip()
+    ]
 
     email = extract_email(header)
     phone = extract_phone(header)
 
-    name = lines[0] if lines else None
-
+    name = None
     location = None
 
+    if lines:
+        first_line = lines[0]
+
+        if (
+            not extract_email(first_line)
+            and not extract_phone(first_line)
+        ):
+            name = first_line
+
     for line in lines:
-        # The contact line contains email/phone and usually
-        # has the location before the first "|".
         if email and email in line:
-            parts = [part.strip() for part in line.split("|")]
+
+            parts = [
+                part.strip()
+                for part in line.split("|")
+            ]
 
             for part in parts:
-                if email not in part and (
-                    not phone or phone not in part
+                if not part:
+                    continue
+
+                if email in part:
+                    continue
+
+                if phone and phone in part:
+                    continue
+
+                if extract_phone(part):
+                    continue
+
+                if part == name:
+                    continue
+
+                if any(
+                    value in part.lower()
+                    for value in (
+                        "https://",
+                        "http://",
+                        "linkedin",
+                        "github",
+                        "www.",
+                    )
                 ):
-                    if part:
-                        location = part
-                        break
+                    continue
+
+                location = part
+                break
 
             if location:
                 break
@@ -106,24 +156,38 @@ def parse_resume_text(text: str) -> dict:
         if line.strip()
     ]
 
-    sections = {}
+    sections = {
+        "header": [],
+        "summary": [],
+        "skills": [],
+        "experience": [],
+        "education": [],
+        "projects": [],
+        "certifications": [],
+    }
+
     current_section = "header"
-    sections[current_section] = []
 
     for line in lines:
-        normalized = line.lower().strip()
 
-        if normalized in SECTION_NAMES:
-            current_section = normalize_section_name(normalized)
+        normalized = (
+            line.lower()
+            .strip()
+            .rstrip(":")
+            .strip()
+        )
 
-            if current_section not in sections:
-                sections[current_section] = []
+        if normalized in SECTION_ALIASES:
+
+            current_section = normalize_section_name(
+                normalized
+            )
 
             continue
 
         sections[current_section].append(line)
 
-    header = "\n".join(sections.get("header", []))
+    header = "\n".join(sections["header"])
 
     contact = extract_contact_information(header)
 
@@ -133,12 +197,14 @@ def parse_resume_text(text: str) -> dict:
         "email": contact["email"],
         "phone": contact["phone"],
         "location": contact["location"],
-        "summary": "\n".join(sections.get("summary", [])),
-        "skills": "\n".join(sections.get("skills", [])),
-        "experience": "\n".join(sections.get("experience", [])),
-        "education": "\n".join(sections.get("education", [])),
-        "projects": "\n".join(sections.get("projects", [])),
+
+        "summary": "\n".join(sections["summary"]),
+        "skills": "\n".join(sections["skills"]),
+        "experience": "\n".join(sections["experience"]),
+        "education": "\n".join(sections["education"]),
+        "projects": "\n".join(sections["projects"]),
+
         "certifications": "\n".join(
-            sections.get("certifications", [])
+            sections["certifications"]
         ),
     }

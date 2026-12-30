@@ -8,6 +8,7 @@ from alembic import context
 from app.core.config import settings
 from app.models.base import Base
 from app.models.user import User
+from app.auth.password_reset_model import PasswordResetToken
 from app.profile.model import Profile
 from app.resume.model import Resume
 from app.ai.model import ResumeAnalysis

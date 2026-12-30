@@ -27,7 +27,11 @@ def analyze_resume(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    resume = db.get(Resume, request.resume_id)
+    resume = db.get(
+        Resume,
+        request.resume_id,
+        with_for_update=True,
+    )
 
     if not resume:
         raise HTTPException(
@@ -74,6 +78,15 @@ def get_my_resume_analysis(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Resume analysis not found",
+        )
+
+    if analysis.updated_at < resume.updated_at:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                "Your resume has changed. "
+                "Please generate a new AI analysis."
+            ),
         )
 
     return ResumeAnalysisResponse(

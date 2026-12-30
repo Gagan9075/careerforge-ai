@@ -10,6 +10,8 @@ from app.ats.model import ATSAnalysis
 from app.ats.schemas import ATSScoreResponse
 from app.ats.service import ATSService
 
+from datetime import datetime, timezone
+
 
 router = APIRouter(
     prefix="/api/ats",
@@ -25,6 +27,7 @@ def analyze_my_resume(
     resume = (
         db.query(Resume)
         .filter(Resume.user_id == current_user.id)
+        .with_for_update()
         .first()
     )
 
@@ -55,6 +58,7 @@ def analyze_my_resume(
         existing_analysis.contact_score = result["contact_score"]
         existing_analysis.strengths = result["strengths"]
         existing_analysis.improvements = result["improvements"]
+        existing_analysis.updated_at = datetime.now(timezone.utc)
 
         analysis = existing_analysis
 
@@ -107,6 +111,15 @@ def get_my_ats_analysis(
         raise HTTPException(
             status_code=404,
             detail="ATS analysis not found. Please analyze your resume first.",
+        )
+
+    if analysis.updated_at < resume.updated_at:
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Your resume has changed. "
+                "Please recalculate your ATS score."
+            ),
         )
 
     return analysis

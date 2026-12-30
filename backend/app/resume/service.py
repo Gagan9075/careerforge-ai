@@ -6,11 +6,21 @@ from app.resume.model import Resume
 from app.resume.schemas import ResumeCreate, ResumeUpdate
 
 
-def get_resume(db: Session, user: User) -> Resume | None:
+def get_resume(
+    db: Session,
+    user: User,
+) -> Resume | None:
+
     return db.scalar(
-        select(Resume).where(Resume.user_id == user.id)
+        select(Resume).where(
+            Resume.user_id == user.id
+        )
     )
 
+
+# ==================================================
+# CREATE RESUME
+# ==================================================
 
 def create_resume(
     db: Session,
@@ -25,12 +35,7 @@ def create_resume(
 
     resume = Resume(
         user_id=user.id,
-        title=resume_data.title,
-        summary=resume_data.summary,
-        skills=resume_data.skills,
-        experience=resume_data.experience,
-        education=resume_data.education,
-        projects=resume_data.projects,
+        **resume_data.model_dump(),
     )
 
     db.add(resume)
@@ -39,6 +44,10 @@ def create_resume(
 
     return resume
 
+
+# ==================================================
+# UPDATE RESUME
+# ==================================================
 
 def update_resume(
     db: Session,
@@ -51,12 +60,12 @@ def update_resume(
     if not resume:
         return None
 
-    resume.title = resume_data.title
-    resume.summary = resume_data.summary
-    resume.skills = resume_data.skills
-    resume.experience = resume_data.experience
-    resume.education = resume_data.education
-    resume.projects = resume_data.projects
+    update_data = resume_data.model_dump(
+        exclude_unset=True
+    )
+
+    for field, value in update_data.items():
+        setattr(resume, field, value)
 
     db.commit()
     db.refresh(resume)
